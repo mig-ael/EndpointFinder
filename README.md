@@ -1,5 +1,6 @@
+<h1 align="center">EndpointFinder</h1>
+
 <p align="center">
-  <b>EndpointFinder</b><br>
   Scans a website's JavaScript for exposed API keys, tokens, credentials and endpoints.
 </p>
 
@@ -41,11 +42,11 @@ URL ──► get_js()  ──► list of .js URLs ──► check_js() ──�
 
 1. **Discover scripts.** `get_js()` downloads the page and pulls every double-quoted string ending in `.js` out of the source with the regex `"([^"]*\.js)"`. Paths containing `../` are resolved against the page URL with `urllib.parse.urljoin`.
 2. **Build one pattern.** `check_js()` reads `keysList.txt`, escapes each keyword with `re.escape`, and joins them into a single case-insensitive alternation, `(?i)(api_key|apikey|secret|…)`. That scans each file once instead of once per keyword.
-3. **Locate each match.** For every hit it records the line number (newlines counted before the match) and the character index. Minified bundles are often one enormous line, so if a line is longer than 200 characters, the context falls back to 40 characters on each side of the match.
+3. **Locate each match.** For every hit it records the line number (newlines counted before the match), the character index, and 40 characters of context on each side of the match. A fixed window keeps the output readable for minified bundles, which are often one enormous line.
 4. **Filter noise.** `foundKeys()` drops any hit whose context contains a phrase from `ignoreKeysList.txt`, such as form markup (`type="password"`) and placeholder text that mention a secret without containing one.
 5. **Report.** Line numbers are shown for multi-line files and character indexes for single-line minified files. The match is underlined with ANSI escape codes.
 
-Network errors on individual files are caught (`requests.RequestException`) so one dead script doesn't stop the scan, and each request has a 10-second timeout.
+Network errors on individual files are caught (`requests.RequestException`) so one dead script doesn't stop the scan, and each script request has a 10-second timeout.
 
 ## Usage
 
@@ -95,7 +96,7 @@ Edit either file to tune the scan for a particular stack.
 - **Only `../` relative paths are resolved.** Scripts referenced as `/static/app.js` or `app.js` are not joined to the page URL, so they fail to fetch and print `[!] Error fetching`.
 - **Only double-quoted script paths are found.** Single-quoted strings and scripts injected at runtime are missed. A real HTML parser (BeautifulSoup) plus a headless browser would catch both.
 - **No matches crashes the report.** The last line of `foundKeys()` references the loop variable after the loop, which raises `NameError` when nothing was found.
-- **A failed page load crashes the scan.** On a non-200 response `get_js()` returns `None`, which `check_js()` then tries to iterate.
+- **A failed page load crashes the scan.** On a non-200 response `get_js()` returns `None`, which `check_js()` then tries to iterate. The initial page request also has no timeout or error handling, so an unreachable site hangs or raises.
 - **`http://` input is mangled.** The scheme check only looks for `https://`, so `http://site.com` becomes `https://http://site.com`.
 - **Substring matching is noisy.** `pwd` or `secret` will match ordinary variable names. That is what the ignore list is for, but expect to review results by hand.
 
