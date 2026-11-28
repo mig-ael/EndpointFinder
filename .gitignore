@@ -19,3 +19,5 @@ Thumbs.db
 *.tmp
 output.*
 results.*
+# Virtual environment (alt name)
+.venv/

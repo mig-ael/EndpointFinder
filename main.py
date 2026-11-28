@@ -5,7 +5,7 @@
 #give option to display when match found but in ignore list
 #order lists depending on likelyhood of actaully endpoint
 import re, requests
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 underline= "\x1B[4m"
 escape= "\x1B[0m"
 #vars
@@ -32,7 +32,8 @@ def foundKeys(foundKeysList): # display keys found
             print(f"{padding}[Index] {item['index']}")    
 
         print(f"{padding}[Context] ...{(item['context'][:(item['context'].find(item['match']))]+underline+item['match']+escape+item['context'][(item['context'].find(item['match']))+len(item['match']):])}...")
-    newC=(item['context'][:(item['context'].find(item['match']))]+underline+item['match']+escape+item['context'][(item['context'].find(item['match']))+len(item['match']):])
+    if index==0: #nothing found (or every match was in ignore list)
+        print("\nNo matches found")
     
 
 def check_js(urlList): #check each .js if contains a key
@@ -80,33 +81,31 @@ def check_js(urlList): #check each .js if contains a key
 
 
 def get_js(url): #find .js files on valid pages' source code
-    response = requests.get(url)
+    try:
+        response = requests.get(url,timeout=10)
+    except requests.RequestException:
+        print(f'[!] Error fetching {url}')
+        return []
     if response.status_code == 200:
         sourceCode = response.text
-        validMatch=re.compile(r'"([^"]*\.js)"') #find file name of .js files
-        matches =validMatch.findall(sourceCode)
+        validMatch=re.compile(r'''(["'])([^"']*\.js)\1''') #find file name of .js files ("double" or 'single' quoted)
+        matches =[m[1] for m in validMatch.findall(sourceCode)]
 
-        #remove suburl
-        filePathParent= r'\.\./'
-        #remove ../ and replace with real url
-        for i in range(len(matches)):
-            indicies=[]
-            for short in re.finditer(filePathParent, matches[i]):
-                indicies.append(short.start())
-            
-            for appearance in indicies:
-                matches[i]=urljoin(url,matches[i])
-                    
+        #turn every path (/x.js, x.js, ./x.js, ../x.js or full url) into a real url, remove duplicates (keeps order)
+        matches=list(dict.fromkeys(urljoin(response.url,match) for match in matches)) #response.url = final url after redirects
         print(".js Files Found:",len(matches))
         return matches 
     else:
         print(f"Failed to retrieve page {response.status_code}")
+        return []
 
 def main():
     while True:
         url = input("URL to Scan: ")
-        if "https://" not in url:
+        if not urlparse(url).netloc: #no scheme given (urlparse only finds the host after "//")
             url = "https://"+url 
         check_js(get_js(url))
-main()
+
+if __name__ == "__main__":
+    main()
 

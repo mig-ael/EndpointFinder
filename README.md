@@ -73,6 +73,14 @@ URL to Scan: example.com
 
 *(Illustrative output; the format matches the program, the values do not come from a real site.)*
 
+### Tests
+
+```bash
+python -m unittest discover -s . -p test_main.py -v
+```
+
+The tests start a local web server and check path resolution, quoting, empty results, failed page loads and URL input handling.
+
 ## Keyword lists
 
 Both lists are plain text, one entry per line. Lines starting with `#` are ignored.
@@ -90,20 +98,16 @@ Edit either file to tune the scan for a particular stack.
 |---|---|---|
 | v1 | Jul 2025 | First working scanner |
 | v2 | Nov 2025 | Rewrite: crawls every linked `.js` file, resolves `../` parent paths, single compiled keyword pattern, ignore list, line/index reporting, underlined match in context |
+| v2.1 | Nov 2026 | Bug fixes: resolves every relative path (against the final URL after redirects), finds single-quoted paths, handles empty results, failed page loads and `http://` input; adds a test suite |
 
 ## Known limitations
 
-- **Only `../` relative paths are resolved.** Scripts referenced as `/static/app.js` or `app.js` are not joined to the page URL, so they fail to fetch and print `[!] Error fetching`.
-- **Only double-quoted script paths are found.** Single-quoted strings and scripts injected at runtime are missed. A real HTML parser (BeautifulSoup) plus a headless browser would catch both.
-- **No matches crashes the report.** The last line of `foundKeys()` references the loop variable after the loop, which raises `NameError` when nothing was found.
-- **A failed page load crashes the scan.** On a non-200 response `get_js()` returns `None`, which `check_js()` then tries to iterate. The initial page request also has no timeout or error handling, so an unreachable site hangs or raises.
-- **`http://` input is mangled.** The scheme check only looks for `https://`, so `http://site.com` becomes `https://http://site.com`.
+- **Script paths are found with a regex, not an HTML parser.** Quoted strings ending in `.js` are picked up (single or double quotes), but unquoted `src=app.js`, paths with a query string (`app.js?v=1`), `<base href>` and scripts injected at runtime are missed. A real HTML parser plus a headless browser would catch them.
 - **Substring matching is noisy.** `pwd` or `secret` will match ordinary variable names. That is what the ignore list is for, but expect to review results by hand.
 
 ## Roadmap
 
-- Resolve every relative path with `urljoin`, and parse `<script src>` properly
-- Handle empty results and failed page loads cleanly
+- Parse `<script src>` with a real HTML parser
 - Regex patterns for known key formats (`AKIA…` for AWS, `sk_live_…` for Stripe, `ghp_…` for GitHub) to cut false positives
 - Rank results by likelihood of being a real secret
 - Command-line flags for context length, line numbers and showing ignored hits
